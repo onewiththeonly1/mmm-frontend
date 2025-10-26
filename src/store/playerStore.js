@@ -1,4 +1,4 @@
-// src/store/playerStore.js
+// filepath: src/store/playerStore.js
 // Enhanced player store with context-aware queue management
 // Fixed: Queue context tracking, tab switching bug, error handling
 
@@ -414,19 +414,34 @@ const usePlayerStore = create((set, get) => ({
           .single()
 
         if (song) {
+          // --- START RESUME FIX: Load URL and set source ---
+          // 1. Get audio URL from Supabase Storage for immediate preloading
+          const { data: urlData, error: urlError } = await supabase
+            .storage
+            .from('song-audio')
+            .createSignedUrl(song.audio_url, 3600)
+
+          if (urlError) throw urlError
+
+          const { audioElement } = get()
+          if (audioElement) {
+            // 2. CRITICAL: Set the audio source immediately.
+            // This is required for AudioManager to load metadata (duration).
+            audioElement.src = urlData.signedUrl
+            audioElement.load()
+            audioElement.volume = (profile.volume || 80) / 100
+          }
+          // --- END RESUME FIX ---
+
           set({
             currentSong: song,
             currentTime: profile.last_played_timestamp || 0,
             volume: profile.volume || 80,
             duration: song.duration || 0,
+            isPlaying: false, // Prevents auto-play
           })
 
-          const { audioElement } = get()
-          if (audioElement) {
-            audioElement.volume = (profile.volume || 80) / 100
-          }
-
-          console.log('Player state loaded')
+          console.log('Player state loaded and audio element prepared.')
         }
       }
     } catch (error) {
