@@ -1,6 +1,7 @@
 // src/App.jsx
 // Main application component with routing, global player, and keyboard shortcuts
 
+import Toast from './components/ui/Toast'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useEffect } from 'react'
 
@@ -27,7 +28,6 @@ function App() {
 
   /**
    * Load saved player state when user logs in
-   * This enables "Resume Playback" feature
    */
   useEffect(() => {
     if (isAuthenticated) {
@@ -37,9 +37,6 @@ function App() {
 
   /**
    * Keyboard shortcuts for player control
-   * Space = Play/Pause
-   * Arrow Left = Previous song
-   * Arrow Right = Next song
    */
   useEffect(() => {
     const handleKeyPress = (e) => {
@@ -58,7 +55,7 @@ function App() {
 
       switch (e.code) {
         case 'Space':
-          e.preventDefault() // Prevent page scroll
+          e.preventDefault()
           togglePlayPause()
           break
         case 'ArrowRight':
@@ -71,8 +68,7 @@ function App() {
           break
         default:
           break
-      }
-    }
+      }}
 
     window.addEventListener('keydown', handleKeyPress)
 
@@ -85,9 +81,10 @@ function App() {
     <BrowserRouter>
       {/* Global Audio Manager (invisible, manages <audio> element) */}
       <AudioManager />
-
-      {/* Main content area with extra bottom padding for player */}
-      <div className="pb-28">
+      <Toast />
+      {/* Main content area with bottom padding for player strip */}
+      {/* Player strip is ~112px tall (main controls + seek bar) */}
+      <div className={isAuthenticated ? 'pb-32' : ''}>
         <Routes>
           {/* ========================================
               PROTECTED ROUTES (Require Authentication)
@@ -128,7 +125,7 @@ function App() {
         </Routes>
       </div>
 
-      {/* Global Player Strip (fixed at bottom, visible on all pages when authenticated) */}
+      {/* Global Player Strip (fixed at bottom, always visible when authenticated) */}
       {isAuthenticated && <PlayerStrip />}
     </BrowserRouter>
   )

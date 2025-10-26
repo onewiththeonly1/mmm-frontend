@@ -1,46 +1,13 @@
 // src/pages/Home.jsx
-// Main home page with player testing functionality
+// Main home page with tab-based navigation (Songs & Albums)
 
-import { useEffect, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
-import { supabase } from '../lib/supabaseClient'
-import usePlayerStore from '../store/playerStore'
-import { FaPlay, FaPause } from 'react-icons/fa'
+import Tabs from '../components/ui/Tabs'
+import SongsTab from '../components/songs/SongsTab'
+import AlbumsTab from '../components/albums/AlbumsTab'
 
 function Home() {
   const { user, signOut } = useAuth()
-  const [songs, setSongs] = useState([])
-  const [loading, setLoading] = useState(true)
-  
-  // Get player state and functions
-  const { playSong, currentSong, isPlaying } = usePlayerStore()
-
-  /**
-   * Fetch all songs on component mount
-   */
-  useEffect(() => {
-    async function fetchSongs() {
-      try {
-        const { data, error } = await supabase
-          .from('songs')
-          .select(`
-            *,
-            artist:artists(name),
-            album:albums(title, album_art_url)
-          `)
-          .order('title')
-
-        if (error) throw error
-        setSongs(data || [])
-      } catch (error) {
-        console.error('Error fetching songs:', error)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchSongs()
-  }, [])
 
   /**
    * Handle logout
@@ -53,147 +20,108 @@ function Home() {
   }
 
   /**
-   * Handle play button click
-   * If song is already playing, toggle play/pause
-   * Otherwise, play the song
+   * Define tabs configuration
+   * Each tab has: id, label, and content (the component to render)
    */
-  const handlePlaySong = (song) => {
-    if (currentSong?.id === song.id) {
-      // Same song, toggle play/pause
-      usePlayerStore.getState().togglePlayPause()
-    } else {
-      // Different song, play it with the full songs list as queue
-      playSong(song, songs, songs.findIndex(s => s.id === song.id))
+  const tabs = [
+    {
+      id: 'songs',
+      label: 'Songs',
+      content: <SongsTab />
+    },
+    {
+      id: 'albums',
+      label: 'Albums',
+      content: <AlbumsTab />
     }
-  }
+  ]
 
   return (
     <div className="min-h-screen bg-dark">
-      {/* Header */}
+      {/* HEADER */}
       <header className="bg-dark-elevated border-b border-gray-800 px-6 py-4 sticky top-0 z-40">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
+          {/* Logo */}
           <h1 className="text-2xl font-bold text-primary">🎵 Music App</h1>
           
+          {/* Search Bar Placeholder */}
+          <div className="flex-1 max-w-xl mx-8">
+            <div className="relative">
+              <input
+                type="text"
+                placeholder="Search songs, albums, artists, lyrics..."
+                className="w-full px-4 py-2 pl-10 bg-dark rounded-full 
+                           text-white placeholder-gray-500
+                           border border-gray-800 focus:border-primary
+                           focus:outline-none transition-colors"
+                disabled
+              />
+              <svg 
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500"
+                fill="none" 
+                stroke="currentColor" 
+                viewBox="0 0 24 24"
+              >
+                <path 
+                  strokeLinecap="round" 
+                  strokeLinejoin="round" 
+                  strokeWidth={2} 
+                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" 
+                />
+              </svg>
+            </div>
+            <p className="text-xs text-gray-600 mt-1 text-center">
+              Search coming in Phase 5
+            </p>
+          </div>
+
+          {/* User Info & Logout */}
           <div className="flex items-center gap-4">
-            <span className="text-gray-400 text-sm">
-              Welcome, <span className="text-white">{user?.email}</span>
-            </span>
-            
-            <button
-              onClick={handleLogout}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition text-sm"
-            >
-              Logout
-            </button>
+            {/* User Profile Circle */}
+            <div className="relative group">
+              <div className="w-10 h-10 rounded-full bg-primary text-dark 
+                              flex items-center justify-center font-bold text-sm
+                              cursor-pointer hover:bg-green-400 transition-colors">
+                {user?.email?.charAt(0).toUpperCase()}
+              </div>
+              
+              {/* Dropdown menu on hover */}
+              <div className="absolute right-0 top-full mt-2 w-48 
+                              bg-dark-elevated rounded-lg border border-gray-800 
+                              shadow-xl opacity-0 invisible group-hover:opacity-100 
+                              group-hover:visible transition-all py-2">
+                <div className="px-4 py-2 border-b border-gray-800">
+                  <p className="text-xs text-gray-400">Signed in as</p>
+                  <p className="text-sm text-white truncate">{user?.email}</p>
+                </div>
+                <button
+                  onClick={handleLogout}
+                  className="w-full px-4 py-2 text-left text-sm text-red-400 
+                             hover:bg-gray-800 transition-colors"
+                >
+                  Logout
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
+      {/* MAIN CONTENT */}
       <main className="max-w-7xl mx-auto px-6 py-8">
-        
-        {/* Welcome Section */}
-        <div className="bg-dark-elevated rounded-xl p-8 mb-8">
-          <h2 className="text-3xl font-bold text-white mb-2">
-            🎉 Welcome to Your Music Library!
+        {/* Welcome Banner */}
+        <div className="bg-gradient-to-r from-primary/20 to-transparent 
+                        rounded-xl p-6 mb-8 border border-primary/30">
+          <h2 className="text-2xl font-bold text-white mb-2">
+            Welcome back, {user?.email?.split('@')[0]}! 👋
           </h2>
           <p className="text-gray-400">
-            Click any song below to start playing. The player will appear at the bottom.
+            Browse your music library below. Use the tabs to switch between songs and albums.
           </p>
         </div>
 
-        {/* Songs List */}
-        <div className="bg-dark-elevated rounded-xl p-6">
-          <h3 className="text-xl font-bold text-white mb-4">All Songs</h3>
-          
-          {loading ? (
-            <div className="text-center py-8">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4" />
-              <p className="text-gray-400">Loading songs...</p>
-            </div>
-          ) : songs.length === 0 ? (
-            <div className="text-center py-8">
-              <p className="text-gray-400">No songs found. Add some songs to get started!</p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {songs.map((song) => {
-                const isCurrentSong = currentSong?.id === song.id
-                const isCurrentlyPlaying = isCurrentSong && isPlaying
-
-                return (
-                  <div
-                    key={song.id}
-                    className={`
-                      flex items-center gap-4 p-4 rounded-lg 
-                      hover:bg-dark transition-colors group
-                      ${isCurrentSong ? 'bg-dark border border-primary' : ''}
-                    `}
-                  >
-                    {/* Album Art */}
-                    <div className="w-12 h-12 bg-gray-800 rounded overflow-hidden flex-shrink-0">
-                      {song.album?.album_art_url ? (
-                        <img
-                          src={song.album.album_art_url}
-                          alt={song.album.title}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-xl">
-                          🎵
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Song Info */}
-                    <div className="flex-1 min-w-0">
-                      <div className="font-semibold text-white truncate">
-                        {song.title}
-                      </div>
-                      <div className="text-sm text-gray-400 truncate">
-                        {song.artist?.name} • {song.album?.title}
-                      </div>
-                    </div>
-
-                    {/* Duration */}
-                    <div className="text-sm text-gray-500 hidden sm:block">
-                      {Math.floor(song.duration / 60)}:{String(song.duration % 60).padStart(2, '0')}
-                    </div>
-
-                    {/* Play Button */}
-                    <button
-                      onClick={() => handlePlaySong(song)}
-                      className={`
-                        w-10 h-10 rounded-full flex items-center justify-center
-                        transition-all duration-200
-                        ${isCurrentlyPlaying 
-                          ? 'bg-primary text-dark' 
-                          : 'bg-gray-800 text-white hover:bg-primary hover:text-dark'
-                        }
-                        group-hover:scale-110
-                      `}
-                      aria-label={isCurrentlyPlaying ? 'Pause' : 'Play'}
-                    >
-                      {isCurrentlyPlaying ? (
-                        <FaPause size={14} />
-                      ) : (
-                        <FaPlay size={14} className="ml-0.5" />
-                      )}
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Info Box */}
-        <div className="mt-8 bg-green-500 bg-opacity-10 border border-green-500 rounded-lg p-4">
-          <p className="text-green-500 text-sm">
-            ✅ <strong>Phase 3 Complete!</strong> The player is now fully functional. Try playing songs, seeking, adjusting volume, and refreshing the page to test "Resume Playback".
-          </p>
-        </div>
-
+        {/* TAB NAVIGATION */}
+        <Tabs tabs={tabs} defaultTab="songs" />
       </main>
     </div>
   )
