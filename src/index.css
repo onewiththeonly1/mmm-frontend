@@ -7,3 +7,56 @@
     @apply bg-dark text-white;
   }
 }
+
+mark {
+  background-color: rgba(29, 185, 84, 0.3);
+  color: #1DB954;
+  font-weight: 600;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+/* Smooth scrolling for main content */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Custom scrollbar for content areas */
+.overflow-y-auto::-webkit-scrollbar {
+  width: 8px;
+}
+
+.overflow-y-auto::-webkit-scrollbar-track {
+  background: #121212;
+}
+
+.overflow-y-auto::-webkit-scrollbar-thumb {
+  background: #1DB954;
+  border-radius: 4px;
+}
+
+.overflow-y-auto::-webkit-scrollbar-thumb:hover {
+  background: #1ed760;
+}
+
+/* Prevent layout shift when scrollbar appears */
+main {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
+/* Search result highlighting */
+mark {
+  background-color: rgba(29, 185, 84, 0.3);
+  color: #1DB954;
+  font-weight: 600;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+/* Section separators */
+.section-separator {
+  height: 1px;
+  background: linear-gradient(to right, #1DB954, transparent);
+  margin: 2rem 0;
+}
