@@ -2,8 +2,9 @@
 // Custom hook for debounced search functionality
 // Delays API calls until user stops typing for 300ms
 
-import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabaseClient'
+import { useState, useEffect, useCallback, useRef } from 'react'
+
 
 /**
  * useSearch Hook
@@ -56,7 +57,14 @@ export function useSearch(delay = 300) {
    * Search function
    * Calls Supabase RPC function and fetches related data
    */
+  const abortControllerRef = useRef(null)
+
   const performSearch = useCallback(async (searchQuery) => {
+    // Cancel previous request
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+    }
+    
     if (!searchQuery || searchQuery.trim().length === 0) {
       setResults({ songs: [], albums: [], artists: [] })
       return
@@ -64,11 +72,14 @@ export function useSearch(delay = 300) {
 
     setIsSearching(true)
     setError(null)
+    
+    abortControllerRef.current = new AbortController()
 
     try {
       // SEARCH SONGS (using full-text search RPC function)
       const { data: songs, error: songsError } = await supabase
-        .rpc('search_songs', { query_text: searchQuery })
+      .rpc('search_songs', { query_text: searchQuery })
+      .limit(3) // CRITICAL: Limit search results
 
       if (songsError) throw songsError
 
@@ -81,7 +92,7 @@ export function useSearch(delay = 300) {
           songs:songs(count)
         `)
         .ilike('title', `%${searchQuery}%`)
-        .limit(20)
+        .limit(2)
 
       if (albumsError) throw albumsError
 

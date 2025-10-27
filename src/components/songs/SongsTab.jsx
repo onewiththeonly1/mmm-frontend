@@ -1,5 +1,4 @@
-// src/components/songs/SongsTab.jsx
-// Add refetch capability when favorites change
+// filepath: src/components/songs/SongsTab.jsx
 
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../../lib/supabaseClient'
@@ -17,7 +16,7 @@ function SongsTab() {
   const [filterBy, setFilterBy] = useState('all')
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(true)
-  const [refreshKey, setRefreshKey] = useState(0) // Force refresh
+  const [refreshKey, setRefreshKey] = useState(0)
 
   const ITEMS_PER_PAGE = 20
 
@@ -37,10 +36,19 @@ function SongsTab() {
     { value: 'hindi', label: 'Hindi' },
   ]
 
-  /**
-   * Fetch songs with current filters/sort
-   */
   const fetchSongs = useCallback(async () => {
+    // Try to get cached data first
+    if (page === 1 && filterBy === 'all') {
+      const { getCachedSongs } = await import('../../lib/metadataCache')
+      const cached = await getCachedSongs()
+      
+      if (cached && cached.length > 0) {
+        console.log('Using cached songs data')
+        setSongs(cached)
+        setLoading(false)
+      }
+    }
+
     try {
       if (page === 1) {
         setLoading(true)
@@ -51,12 +59,15 @@ function SongsTab() {
       let query = supabase
         .from('songs')
         .select(`
-          *,
-          artist:artists(name),
-          album:albums(title, album_art_url, release_date)
+          id,
+          title,
+          duration,
+          track_number,
+          audio_url,
+          artist:artists(id, name),
+          album:albums(id, title, album_art_url)
         `)
 
-      // FILTER: Favorites
       if (filterBy === 'favorites' && user) {
         const { data: favorites } = await supabase
           .from('user_favorites')
@@ -77,12 +88,10 @@ function SongsTab() {
         query = query.in('id', favoritedIds)
       }
 
-      // FILTER: Language
       if (filterBy !== 'all' && filterBy !== 'favorites') {
         query = query.ilike('language', filterBy)
       }
 
-      // SORT
       switch (sortBy) {
         case 'title':
           query = query.order('title', { ascending: true })
@@ -100,7 +109,6 @@ function SongsTab() {
           query = query.order('title', { ascending: true })
       }
 
-      // PAGINATION
       const from = (page - 1) * ITEMS_PER_PAGE
       const to = from + ITEMS_PER_PAGE - 1
       query = query.range(from, to)
@@ -109,21 +117,27 @@ function SongsTab() {
 
       if (error) throw error
 
-      // Check if songs are favorited
       let songsWithFavorites = data || []
-      if (user) {
+      if (user && songsWithFavorites.length > 0) {
+        const songIds = songsWithFavorites.map(s => s.id)
+        
         const { data: userFavorites } = await supabase
           .from('user_favorites')
           .select('song_id')
           .eq('user_id', user.id)
-          .not('song_id', 'is', null)
-
+          .in('song_id', songIds)
+        
         const favoritedIds = new Set(userFavorites?.map(f => f.song_id) || [])
         
         songsWithFavorites = songsWithFavorites.map(song => ({
           ...song,
           is_favorited: favoritedIds.has(song.id)
         }))
+      }
+
+      if (page === 1 && songsWithFavorites.length > 0) {
+        const { cacheSongs } = await import('../../lib/metadataCache')
+        cacheSongs(songsWithFavorites)
       }
 
       if (page === 1) {
@@ -160,9 +174,6 @@ function SongsTab() {
     setPage(1)
   }
 
-  /**
-   * Force refresh when favorite is toggled
-   */
   const handleFavoriteToggle = () => {
     setRefreshKey(prev => prev + 1)
     setPage(1)
@@ -170,7 +181,6 @@ function SongsTab() {
 
   return (
     <div>
-      {/* FILTERS BAR */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <Dropdown
@@ -195,7 +205,6 @@ function SongsTab() {
         )}
       </div>
 
-      {/* LOADING STATE */}
       {loading ? (
         <div className="space-y-1">
           {[...Array(10)].map((_, i) => (
@@ -226,13 +235,12 @@ function SongsTab() {
         <>
           <div className="space-y-1">
             {songs.map((song, index) => (
-              <div key={song.id}>
-                <SongCard
-                  song={song}
-                  queue={songs}
-                  queueIndex={index}
-                />
-              </div>
+              <SongCard
+                key={song.id}
+                song={song}
+                queue={songs}
+                queueIndex={index}
+              />
             ))}
           </div>
 

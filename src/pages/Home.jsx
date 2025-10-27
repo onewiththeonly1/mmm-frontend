@@ -7,6 +7,49 @@ import AlbumsTab from '../components/albums/AlbumsTab'
 import MainLayout from '../components/layout/MainLayout'
 import { useAuth } from '../hooks/useAuth'
 
+import { useEffect, useState } from 'react'
+
+// Add this hook at the top of the Home component
+function usePreloadData() {
+  const [isReady, setIsReady] = useState(false)
+  
+  useEffect(() => {
+    async function preload() {
+      // Parallel fetch: songs, albums, and favorites
+      const { supabase } = await import('../lib/supabaseClient')
+      const { user } = useAuth()
+      
+      const promises = [
+        // Preload first page of songs
+        supabase.from('songs')
+          .select('id, title, duration, artist:artists(name), album:albums(title, album_art_url)')
+          .order('title')
+          .range(0, 19),
+        
+        // Preload albums
+        supabase.from('albums')
+          .select('id, title, album_art_url, artist:artists(name)')
+          .order('release_date', { ascending: false })
+          .limit(10),
+        
+        // Preload user favorites if logged in
+        user ? supabase.from('user_favorites')
+          .select('song_id, album_id')
+          .eq('user_id', user.id)
+          : Promise.resolve(null)
+      ]
+      
+      await Promise.all(promises)
+      setIsReady(true)
+      console.log('Preload complete')
+    }
+    
+    preload()
+  }, [])
+  
+  return isReady
+}
+
 function Home() {
   const { user } = useAuth()
 

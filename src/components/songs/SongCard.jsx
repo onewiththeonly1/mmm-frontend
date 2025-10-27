@@ -34,9 +34,11 @@ function SongCard({ song, queue = null, queueIndex = 0, showAlbum = true }) {
       <div className="w-12 h-12 bg-gray-800 rounded overflow-hidden flex-shrink-0 relative">
         {song.album?.album_art_url ? (
           <img
-            src={song.album.album_art_url}
+            src={song.album?.album_art_url}
             alt={song.album.title}
             className="w-full h-full object-cover"
+            loading="lazy"
+            decoding="async"
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-xl">

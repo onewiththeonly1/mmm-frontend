@@ -6,6 +6,7 @@ import { FaChevronDown, FaChevronUp, FaPlay } from 'react-icons/fa'
 import usePlayerStore from '../../store/playerStore'
 import FavoriteButton from '../ui/FavoriteButton'
 import SongCard from '../songs/SongCard'
+import { getOptimizedImageUrl } from '../../lib/imageCache'
 
 function AlbumCard({ album, isNewRelease = false }) {
   const [isExpanded, setIsExpanded] = useState(false)
@@ -86,11 +87,13 @@ function AlbumCard({ album, isNewRelease = false }) {
       >
         <div className="w-24 h-24 bg-gray-800 rounded-lg overflow-hidden flex-shrink-0 relative group/art">
           {album.album_art_url ? (
-            <img
-              src={album.album_art_url}
+          <img 
+              src={getOptimizedImageUrl(album.album_art_url, 300)} 
               alt={album.title}
+              loading="lazy"
               className="w-full h-full object-cover"
             />
+
           ) : (
             <div className="w-full h-full flex items-center justify-center text-3xl">
               💿

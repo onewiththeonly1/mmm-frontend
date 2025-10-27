@@ -1,8 +1,39 @@
-// src/store/playerStore.js
-// Enhanced player store with context-aware queue management and proper resume
+// filepath: src/store/playerStore.js
 
 import { create } from 'zustand'
 import { supabase } from '../lib/supabaseClient'
+
+// Audio URL cache to avoid regenerating signed URLs
+const audioUrlCache = new Map()
+const CACHE_DURATION = 3000000 // 50 minutes (URLs valid for 1 hour)
+
+/**
+ * Get cached or generate new signed URL
+ */
+async function getCachedAudioUrl(audioPath) {
+  const now = Date.now()
+  const cached = audioUrlCache.get(audioPath)
+  
+  if (cached && (now - cached.timestamp) < CACHE_DURATION) {
+    console.log('Using cached audio URL for:', audioPath)
+    return cached.url
+  }
+  
+  const { data, error } = await supabase
+    .storage
+    .from('song-audio')
+    .createSignedUrl(audioPath, 3600)
+  
+  if (error) throw error
+  
+  audioUrlCache.set(audioPath, {
+    url: data.signedUrl,
+    timestamp: now
+  })
+  
+  console.log('Generated new signed URL for:', audioPath)
+  return data.signedUrl
+}
 
 const usePlayerStore = create((set, get) => ({
   // ============================================
@@ -19,7 +50,7 @@ const usePlayerStore = create((set, get) => ({
   // Queue management
   queue: [],
   queueIndex: 0,
-  queueContext: null, // 'songs-tab' or 'album' or null
+  queueContext: null,
   currentAlbumId: null,
   
   // Audio element
@@ -37,26 +68,16 @@ const usePlayerStore = create((set, get) => ({
   // ACTIONS
   // ============================================
 
-  /**
-   * Set audio element reference
-   * CRITICAL: This must be called before any audio operations
-   */
   setAudioElement: (element) => {
     set({ audioElement: element })
     console.log('Audio element set:', !!element)
   },
 
-  /**
-   * Show toast message to user
-   */
   showToast: (message) => {
     set({ toastMessage: message })
     setTimeout(() => set({ toastMessage: null }), 3000)
   },
 
-  /**
-   * Play a specific song with context awareness
-   */
   playSong: async (song, newQueue = null, queueIndex = 0, context = null, albumId = null) => {
     const { audioElement, savePlayerState } = get()
     
@@ -67,7 +88,7 @@ const usePlayerStore = create((set, get) => ({
     }
 
     try {
-      set({ loading: true, error: null, errorCount: 0 })
+      set({ loading: true, error: null })
 
       // Update queue and context
       if (newQueue) {
@@ -80,15 +101,10 @@ const usePlayerStore = create((set, get) => ({
       }
 
       // Get audio URL from Supabase Storage
-      const { data: urlData, error: urlError } = await supabase
-        .storage
-        .from('song-audio')
-        .createSignedUrl(song.audio_url, 3600)
-
-      if (urlError) throw urlError
+      const signedUrl = await getCachedAudioUrl(song.audio_url)
 
       // Set audio source
-      audioElement.src = urlData.signedUrl
+      audioElement.src = signedUrl
       audioElement.load()
 
       // Update state
@@ -97,17 +113,29 @@ const usePlayerStore = create((set, get) => ({
         duration: song.duration || 0,
         currentTime: 0,
         loading: false,
+        errorCount: 0,
       })
 
       // Start playing
       await audioElement.play()
       set({ isPlaying: true })
 
+      // Prefetch next song URL
+      setTimeout(() => get().prefetchNextSong(), 1000)
+
       // Save state to database
       await savePlayerState()
       
     } catch (error) {
       console.error('Error playing song:', error)
+      
+      // Ignore AbortError - it's expected when rapidly skipping songs
+      if (error.name === 'AbortError') {
+        console.log('Play interrupted by new song load (expected behavior)')
+        set({ loading: false, error: null })
+        return
+      }
+      
       set({ 
         error: error.message, 
         loading: false,
@@ -115,7 +143,6 @@ const usePlayerStore = create((set, get) => ({
         errorCount: get().errorCount + 1
       })
       
-      // If error, try playing next song (up to 3 consecutive errors)
       if (get().errorCount < 3) {
         console.log('Attempting to play next song due to error...')
         setTimeout(() => get().playNextOnError(), 1000)
@@ -126,10 +153,24 @@ const usePlayerStore = create((set, get) => ({
     }
   },
 
-  /**
-   * Toggle play/pause
-   * If no song is loaded, this will play the current song from resume state
-   */
+  prefetchNextSong: async () => {
+    const { queue, queueIndex } = get()
+    
+    if (queue.length === 0) return
+    
+    const nextIndex = (queueIndex + 1) % queue.length
+    const nextSong = queue[nextIndex]
+    
+    if (nextSong) {
+      try {
+        await getCachedAudioUrl(nextSong.audio_url)
+        console.log('URL ready for next song:', nextSong.title)
+      } catch (error) {
+        console.error('Error prefetching:', error)
+      }
+    }
+  },
+
   togglePlayPause: async () => {
     const { audioElement, isPlaying, currentSong } = get()
     
@@ -157,9 +198,6 @@ const usePlayerStore = create((set, get) => ({
     }
   },
 
-  /**
-   * Play next song with context awareness and circular looping
-   */
   playNext: () => {
     const { queue, queueIndex, queueContext, currentAlbumId, playSong, showToast } = get()
     
@@ -169,7 +207,6 @@ const usePlayerStore = create((set, get) => ({
       return
     }
 
-    // ALBUM CONTEXT: Loop back to first song if at end
     if (queueContext === 'album') {
       if (queueIndex < queue.length - 1) {
         const nextIndex = queueIndex + 1
@@ -183,7 +220,6 @@ const usePlayerStore = create((set, get) => ({
       return
     }
 
-    // SONGS TAB CONTEXT: Circular loop (modulo behavior)
     const nextIndex = (queueIndex + 1) % queue.length
     const nextSong = queue[nextIndex]
     
@@ -194,9 +230,6 @@ const usePlayerStore = create((set, get) => ({
     playSong(nextSong, queue, nextIndex, queueContext, null)
   },
 
-  /**
-   * Play next song on error
-   */
   playNextOnError: () => {
     const { queue, queueIndex, queueContext, currentAlbumId, playSong, errorCount } = get()
     
@@ -213,9 +246,6 @@ const usePlayerStore = create((set, get) => ({
     playSong(nextSong, queue, nextIndex, queueContext, currentAlbumId)
   },
 
-  /**
-   * Play previous song with context awareness and circular looping
-   */
   playPrevious: () => {
     const { 
       queue, 
@@ -228,7 +258,6 @@ const usePlayerStore = create((set, get) => ({
       showToast 
     } = get()
     
-    // If more than 3 seconds into song, restart it
     if (currentTime > 3) {
       audioElement.currentTime = 0
       set({ currentTime: 0 })
@@ -241,7 +270,6 @@ const usePlayerStore = create((set, get) => ({
       return
     }
 
-    // ALBUM CONTEXT: Loop to last song if at beginning
     if (queueContext === 'album') {
       if (queueIndex > 0) {
         const prevIndex = queueIndex - 1
@@ -256,7 +284,6 @@ const usePlayerStore = create((set, get) => ({
       return
     }
 
-    // SONGS TAB CONTEXT: Circular loop
     const prevIndex = (queueIndex - 1 + queue.length) % queue.length
     const prevSong = queue[prevIndex]
     
@@ -267,28 +294,6 @@ const usePlayerStore = create((set, get) => ({
     playSong(prevSong, queue, prevIndex, queueContext, null)
   },
 
-  /**
-   * Play previous song on error
-   */
-  playPreviousOnError: () => {
-    const { queue, queueIndex, queueContext, currentAlbumId, playSong, errorCount } = get()
-    
-    if (errorCount >= 3) {
-      console.error('Too many consecutive errors, stopping playback')
-      return
-    }
-
-    if (queue.length === 0) return
-
-    const prevIndex = (queueIndex - 1 + queue.length) % queue.length
-    const prevSong = queue[prevIndex]
-    
-    playSong(prevSong, queue, prevIndex, queueContext, currentAlbumId)
-  },
-
-  /**
-   * Seek to specific time
-   */
   seekTo: (time) => {
     const { audioElement, duration } = get()
     
@@ -298,9 +303,6 @@ const usePlayerStore = create((set, get) => ({
     }
   },
 
-  /**
-   * Set volume
-   */
   setVolume: (volume) => {
     const { audioElement, savePlayerState } = get()
     
@@ -315,12 +317,12 @@ const usePlayerStore = create((set, get) => ({
       isMuted: clampedVolume === 0 
     })
 
-    savePlayerState()
+    // Debounce save to avoid excessive DB writes
+    clearTimeout(get()._volumeSaveTimeout)
+    const timeout = setTimeout(() => savePlayerState(), 500)
+    set({ _volumeSaveTimeout: timeout })
   },
 
-  /**
-   * Toggle mute
-   */
   toggleMute: () => {
     const { audioElement, volume, isMuted } = get()
     
@@ -335,27 +337,25 @@ const usePlayerStore = create((set, get) => ({
     }
   },
 
-  /**
-   * Update current time (called by audio timeupdate event)
-   */
   updateCurrentTime: (time) => {
     const currentTime = get().currentTime
-    // Only update if changed significantly (reduces re-renders)
     if (Math.abs(time - currentTime) > 0.5) {
       set({ currentTime: time })
+      
+      // Auto-save position every 10 seconds
+      const { _lastSaveTime = 0 } = get()
+      const now = Date.now()
+      if (now - _lastSaveTime > 10000) {
+        set({ _lastSaveTime: now })
+        get().savePlayerState()
+      }
     }
   },
 
-  /**
-   * Update duration (called when metadata loads)
-   */
   updateDuration: (duration) => {
     set({ duration })
   },
 
-  /**
-   * Handle when song ends - automatically play next
-   */
   handleSongEnd: () => {
     console.log('Song ended, playing next...')
     const { playNext } = get()
@@ -364,9 +364,10 @@ const usePlayerStore = create((set, get) => ({
 
   /**
    * Save player state to database
+   * CRITICAL FIX: Ensure currentTime is captured correctly
    */
   savePlayerState: async () => {
-    const { currentSong, currentTime, volume } = get()
+    const { currentSong, currentTime, volume, audioElement } = get()
     
     if (!currentSong) return
 
@@ -375,17 +376,28 @@ const usePlayerStore = create((set, get) => ({
       
       if (!user) return
 
-      await supabase
+      // Use audioElement.currentTime as fallback if state currentTime is 0
+      const timeToSave = currentTime > 0 ? currentTime : (audioElement?.currentTime || 0)
+
+      console.log('Saving player state:', {
+        song: currentSong.title,
+        timestamp: Math.floor(timeToSave),
+        volume
+      })
+
+      const { error } = await supabase
         .from('profiles')
         .update({
           last_played_song_id: currentSong.id,
-          last_played_timestamp: Math.floor(currentTime),
+          last_played_timestamp: Math.floor(timeToSave),
           volume: volume,
           updated_at: new Date().toISOString(),
         })
         .eq('id', user.id)
 
-      console.log('Player state saved')
+      if (error) throw error
+
+      console.log('Player state saved successfully')
     } catch (error) {
       console.error('Error saving player state:', error)
     }
@@ -393,7 +405,7 @@ const usePlayerStore = create((set, get) => ({
 
   /**
    * Load player state from database (resume playback)
-   * CRITICAL: This should only prepare the song, not auto-play
+   * CRITICAL FIX: Wait for audio to be fully ready before seeking
    */
   loadPlayerState: async () => {
     try {
@@ -401,14 +413,18 @@ const usePlayerStore = create((set, get) => ({
       
       if (!user) return
 
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from('profiles')
         .select('last_played_song_id, last_played_timestamp, volume')
         .eq('id', user.id)
         .single()
 
+      if (profileError) throw profileError
+
+      console.log('Profile data:', profile)
+
       if (profile?.last_played_song_id) {
-        const { data: song } = await supabase
+        const { data: song, error: songError } = await supabase
           .from('songs')
           .select(`
             *,
@@ -418,18 +434,9 @@ const usePlayerStore = create((set, get) => ({
           .eq('id', profile.last_played_song_id)
           .single()
 
+        if (songError) throw songError
+
         if (song) {
-          // Get audio URL
-          const { data: urlData, error: urlError } = await supabase
-            .storage
-            .from('song-audio')
-            .createSignedUrl(song.audio_url, 3600)
-
-          if (urlError) {
-            console.error('Error getting audio URL:', urlError)
-            return
-          }
-
           // Wait for audio element to be ready
           const waitForAudio = () => {
             return new Promise((resolve) => {
@@ -447,36 +454,66 @@ const usePlayerStore = create((set, get) => ({
 
           const audioElement = await waitForAudio()
 
-          // Set audio source (but don't play)
-          audioElement.src = urlData.signedUrl
+          // Get audio URL
+          const signedUrl = await getCachedAudioUrl(song.audio_url)
+
+          // Set volume first
           audioElement.volume = (profile.volume || 80) / 100
+
+          // Set audio source
+          audioElement.src = signedUrl
           
-          // Wait for metadata to load
+          // Wait for BOTH loadedmetadata AND canplay
           await new Promise((resolve) => {
-            audioElement.addEventListener('loadedmetadata', resolve, { once: true })
+            let metadataLoaded = false
+            let canPlay = false
+            
+            const checkReady = () => {
+              if (metadataLoaded && canPlay) {
+                resolve()
+              }
+            }
+            
+            const handleMetadata = () => {
+              metadataLoaded = true
+              audioElement.removeEventListener('loadedmetadata', handleMetadata)
+              checkReady()
+            }
+            
+            const handleCanPlay = () => {
+              canPlay = true
+              audioElement.removeEventListener('canplay', handleCanPlay)
+              checkReady()
+            }
+            
+            audioElement.addEventListener('loadedmetadata', handleMetadata)
+            audioElement.addEventListener('canplay', handleCanPlay)
             audioElement.load()
           })
 
-          // Seek to saved position
-          if (profile.last_played_timestamp) {
-            audioElement.currentTime = profile.last_played_timestamp
+          // NOW set the timestamp - audio is fully ready
+          const savedTime = profile.last_played_timestamp || 0
+          
+          console.log('Setting currentTime to:', savedTime)
+          
+          if (savedTime > 0 && savedTime < (song.duration || audioElement.duration)) {
+            audioElement.currentTime = savedTime
           }
 
           // Update state (but don't auto-play)
           set({
             currentSong: song,
-            currentTime: profile.last_played_timestamp || 0,
+            currentTime: savedTime,
             volume: profile.volume || 80,
             duration: song.duration || audioElement.duration || 0,
-            isPlaying: false, // Don't auto-play
+            isPlaying: false,
           })
 
-          console.log('Player state loaded successfully. Ready to play.')
+          console.log(`Player state loaded. Resumed at ${savedTime}s`)
         }
       }
     } catch (error) {
       console.error('Error loading player state:', error)
-      // Don't crash the app if resume fails
       set({
         currentSong: null,
         isPlaying: false,
@@ -485,9 +522,6 @@ const usePlayerStore = create((set, get) => ({
     }
   },
 
-  /**
-   * Clear current song
-   */
   clearSong: () => {
     const { audioElement } = get()
     
@@ -507,6 +541,10 @@ const usePlayerStore = create((set, get) => ({
       currentAlbumId: null,
     })
   },
+  
+  // Internal state
+  _lastSaveTime: 0,
+  _volumeSaveTimeout: null,
 }))
 
 export default usePlayerStore
