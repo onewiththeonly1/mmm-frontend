@@ -1,138 +1,107 @@
-// src/App.jsx
-// Main app with routing and global components
+// filepath: src/App.jsx
 
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { useEffect } from 'react'
-
-// Pages
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { useAuth } from './hooks/useAuth'
 import Home from './pages/Home'
-import SignUp from './pages/SignUp'
+import About from './pages/About'
 import SignIn from './pages/SignIn'
+import SignUp from './pages/SignUp'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import SearchResults from './pages/SearchResults'
-import TestDatabase from './pages/TestDatabase'
 import ArtistDetail from './pages/ArtistDetail'
-
-// Components
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import AudioManager from './components/player/AudioManager'
 import Toast from './components/ui/Toast'
-
-// Hooks
-import { useAuth } from './hooks/useAuth'
 import usePlayerStore from './store/playerStore'
+import { useEffect } from 'react'
 
 function App() {
-  const { isAuthenticated } = useAuth()
-  const loadPlayerState = usePlayerStore((state) => state.loadPlayerState)
+  const { loading: authLoading, isAuthenticated } = useAuth()
+  const { loadPlayerState, toastMessage } = usePlayerStore()
 
-  /**
-   * Load saved player state when user logs in
-   */
+  // Load saved player state on mount (only for authenticated users)
   useEffect(() => {
     if (isAuthenticated) {
-      // Small delay to ensure audio element is ready
-      setTimeout(() => {
-        loadPlayerState()
-      }, 500)
+      loadPlayerState()
     }
   }, [isAuthenticated, loadPlayerState])
 
-  /**
-   * Keyboard shortcuts for player control
-   */
-  useEffect(() => {
-    const handleKeyPress = (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
-        return
-      }
-
-      if (!isAuthenticated) return
-
-      const { togglePlayPause, playNext, playPrevious, currentSong } = usePlayerStore.getState()
-  if (!currentSong) return
-
-  switch (e.code) {
-    case 'Space':
-      e.preventDefault()
-      togglePlayPause()
-      break
-    case 'ArrowRight':
-      e.preventDefault()
-      playNext()
-      break
-    case 'ArrowLeft':
-      e.preventDefault()
-      playPrevious()
-      break
-    default:
-      break
+  // Show loading spinner while checking auth
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-dark flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p className="text-gray-400">Loading...</p>
+        </div>
+      </div>
+    )
   }
+
+  return (
+    <Router>
+      {/* Audio Manager: Hidden component that manages the HTML5 audio element */}
+      <AudioManager />
+
+      {/* Toast notifications */}
+      {toastMessage && <Toast message={toastMessage} />}
+
+      <Routes>
+        {/* Public routes */}
+        <Route 
+          path="/auth/signin" 
+          element={isAuthenticated ? <Navigate to="/" /> : <SignIn />} 
+        />
+        <Route 
+          path="/auth/signup" 
+          element={isAuthenticated ? <Navigate to="/" /> : <SignUp />} 
+        />
+        <Route path="/auth/forgot-password" element={<ForgotPassword />} />
+        <Route path="/auth/reset-password" element={<ResetPassword />} />
+
+        {/* Protected routes */}
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute>
+              <Home />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/about"
+          element={
+            <ProtectedRoute>
+              <About />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/search"
+          element={
+            <ProtectedRoute>
+              <SearchResults />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/artist/:id"
+          element={
+            <ProtectedRoute>
+              <ArtistDetail />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Fallback: redirect to home or sign in */}
+        <Route 
+          path="*" 
+          element={<Navigate to={isAuthenticated ? "/" : "/auth/signin"} />} 
+        />
+      </Routes>
+    </Router>
+  )
 }
 
-window.addEventListener('keydown', handleKeyPress)
-
-return () => {
-  window.removeEventListener('keydown', handleKeyPress)
-}
-}, [isAuthenticated])
-return (
-<BrowserRouter>
-{/* Global Audio Manager (invisible) */}
-<AudioManager />
-  {/* Toast Notifications */}
-  <Toast />
-
-  {/* Routes */}
-  <Routes>
-    {/* Protected Routes */}
-    <Route 
-      path="/" 
-      element={
-        <ProtectedRoute>
-          <Home />
-        </ProtectedRoute>
-      } 
-    />
-
-    <Route 
-      path="/search" 
-      element={
-        <ProtectedRoute>
-          <SearchResults />
-        </ProtectedRoute>
-      } 
-    />
-
-    <Route 
-      path="/artist/:artistId" 
-      element={
-        <ProtectedRoute>
-          <ArtistDetail />
-        </ProtectedRoute>
-      } 
-    />
-
-    <Route 
-      path="/test-database" 
-      element={
-        <ProtectedRoute>
-          <TestDatabase />
-        </ProtectedRoute>
-      } 
-    />
-
-    {/* Public Routes */}
-    <Route path="/auth/signup" element={<SignUp />} />
-    <Route path="/auth/signin" element={<SignIn />} />
-    <Route path="/auth/forgot-password" element={<ForgotPassword />} />
-    <Route path="/auth/reset-password" element={<ResetPassword />} />
-
-    {/* 404 Catch-all */}
-    <Route path="*" element={<Navigate to="/" replace />} />
-  </Routes>
-</BrowserRouter>
-)
-}
 export default App

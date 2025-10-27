@@ -66,7 +66,8 @@ function SignIn() {
       <div className="max-w-md w-full">
         {/* Header */}
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-primary mb-2">🎵 Music App</h1>
+          <h1 className="text-5xl font-bold text-primary mb-1">MMM</h1>
+          <p className="text-sm text-gray-400 italic mb-4">Maharaj Ji's Magical Music</p>
           <p className="text-gray-400">Welcome back!</p>
         </div>
 

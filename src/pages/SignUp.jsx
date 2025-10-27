@@ -1,5 +1,4 @@
-// src/pages/SignUp.jsx
-// Sign up page for creating new user accounts
+// filepath: src/pages/SignUp.jsx
 
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
@@ -11,7 +10,6 @@ function SignUp() {
   const navigate = useNavigate()
   const { signUp } = useAuth()
 
-  // Form state
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -19,50 +17,35 @@ function SignUp() {
     displayName: '',
   })
 
-  // UI state
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(false)
 
-  /**
-   * Handle input changes
-   * Updates formData state when user types
-   */
   const handleChange = (e) => {
     setFormData({
       ...formData,
       [e.target.name]: e.target.value,
     })
-    // Clear error when user starts typing
     setError(null)
   }
 
-  /**
-   * Handle form submission
-   * Validates inputs and calls signUp function
-   */
   const handleSubmit = async (e) => {
-    e.preventDefault() // Prevent page reload
+    e.preventDefault()
     setError(null)
     setLoading(true)
 
-    // CLIENT-SIDE VALIDATION
-    
-    // Check if passwords match
     if (formData.password !== formData.confirmPassword) {
       setError('Passwords do not match')
       setLoading(false)
       return
     }
 
-    // Check password length (Supabase requires minimum 6 characters)
     if (formData.password.length < 6) {
       setError('Password must be at least 6 characters')
       setLoading(false)
       return
     }
 
-    // Check email format (basic validation)
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
     if (!emailRegex.test(formData.email)) {
       setError('Please enter a valid email address')
@@ -70,7 +53,6 @@ function SignUp() {
       return
     }
 
-    // CALL SIGN UP FUNCTION
     const { success, error } = await signUp(
       formData.email,
       formData.password,
@@ -78,18 +60,14 @@ function SignUp() {
     )
 
     if (success) {
-      // Show success message
       setSuccess(true)
-      // Note: User is NOT logged in yet - they need to verify email
     } else {
-      // Show error message
       setError(error)
     }
 
     setLoading(false)
   }
 
-  // SUCCESS STATE: Show after successful sign up
   if (success) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-dark p-4">
@@ -120,19 +98,18 @@ function SignUp() {
     )
   }
 
-  // MAIN FORM
   return (
     <div className="min-h-screen flex items-center justify-center bg-dark p-4">
       <div className="max-w-md w-full">
         {/* Header */}
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-primary mb-2">🎵 Music App</h1>
+          <h1 className="text-5xl font-bold text-primary mb-1">MMM</h1>
+          <p className="text-sm text-gray-400 italic mb-4">Maharaj Ji's Magical Music</p>
           <p className="text-gray-400">Create your account</p>
         </div>
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="bg-dark-elevated rounded-xl p-8 space-y-6">
-          {/* Display Name */}
           <Input
             label="Display Name"
             type="text"
@@ -142,7 +119,6 @@ function SignUp() {
             onChange={handleChange}
           />
 
-          {/* Email */}
           <Input
             label="Email"
             type="email"
@@ -153,7 +129,6 @@ function SignUp() {
             required
           />
 
-          {/* Password */}
           <Input
             label="Password"
             type="password"
@@ -164,7 +139,6 @@ function SignUp() {
             required
           />
 
-          {/* Confirm Password */}
           <Input
             label="Confirm Password"
             type="password"
@@ -175,19 +149,16 @@ function SignUp() {
             required
           />
 
-          {/* Error Message */}
           {error && (
             <div className="bg-red-500 bg-opacity-10 border border-red-500 text-red-500 px-4 py-3 rounded-lg">
               {error}
             </div>
           )}
 
-          {/* Submit Button */}
           <Button type="submit" loading={loading}>
             {loading ? 'Creating Account...' : 'Sign Up'}
           </Button>
 
-          {/* Sign In Link */}
           <p className="text-center text-gray-400 text-sm">
             Already have an account?{' '}
             <Link to="/auth/signin" className="text-primary hover:underline">

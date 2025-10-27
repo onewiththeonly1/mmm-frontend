@@ -31,7 +31,7 @@ function About() {
           <div className="space-y-2 text-gray-300 text-lg">
             <p>created w/ Love ♥️</p>
             <p>in expression of Gratitude 🙏</p>
-            <p className="text-primary font-medium">* little particle 🌻</p>
+            <p className="text-primary font-medium"> little particle 🌻</p>
           </div>
         </div>
       </div>
