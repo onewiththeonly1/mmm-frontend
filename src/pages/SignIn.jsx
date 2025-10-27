@@ -25,24 +25,29 @@ function SignIn() {
   const [backgroundGifUrl, setBackgroundGifUrl] = useState(null)
 
   // Load background GIF from Supabase
-  useEffect(() => {
-    const loadBackgroundGif = async () => {
-      try {
-        const { data: urlData } = await supabase
-          .storage
-          .from('app-assets')
-          .createSignedUrl('auth-background.gif', 3600) // 1 hour expiry
+useEffect(() => {
+  const loadBackgroundGif = async () => {
+    try {
+      // Use public URL instead of signed URL
+      const { data: urlData } = supabase
+        .storage
+        .from('app-assets')
+        .getPublicUrl('auth-background.gif')
 
-        if (urlData?.signedUrl) {
-          setBackgroundGifUrl(urlData.signedUrl)
-        }
-      } catch (error) {
-        console.log('Background GIF not available, using fallback color')
+      if (urlData?.publicUrl) {
+        console.log('Background GIF loaded:', urlData.publicUrl)
+        setBackgroundGifUrl(urlData.publicUrl)
+      } else {
+        console.log('Failed to get public URL for background GIF')
       }
+    } catch (error) {
+      console.error('Error loading background GIF:', error)
+      console.log('Using fallback background color')
     }
+  }
 
-    loadBackgroundGif()
-  }, [])
+  loadBackgroundGif()
+}, [])
 
   /**
    * Handle input changes
