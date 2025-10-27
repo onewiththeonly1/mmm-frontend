@@ -1,4 +1,4 @@
-// src/store/authStore.js
+// filepath: src/store/authStore.js
 // Zustand store for managing authentication state globally
 // Think of this as a global variable that any component can access
 
@@ -117,10 +117,20 @@ const useAuthStore = create((set) => ({
 
   /**
    * Sign out the current user
+   * IMPORTANT: Pauses audio before signing out (state preserved for resume)
    * @returns {Object} { success: boolean, error: string|null }
    */
   signOut: async () => {
     try {
+      // Import playerStore dynamically to avoid circular dependency
+      const { default: usePlayerStore } = await import('./playerStore')
+      
+      // Just pause the audio (don't clear state - it's already saved)
+      const audioElement = usePlayerStore.getState().audioElement
+      if (audioElement && !audioElement.paused) {
+        audioElement.pause()
+      }
+
       const { error } = await supabase.auth.signOut()
       if (error) throw error
 

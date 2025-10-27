@@ -1,10 +1,12 @@
 // filepath: src/pages/SignUp.jsx
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import Input from '../components/ui/Input'
 import Button from '../components/ui/Button'
+import AuthAudioManager from '../components/auth/AuthAudioManager'
+import { supabase } from '../lib/supabaseClient'
 
 function SignUp() {
   const navigate = useNavigate()
@@ -20,6 +22,27 @@ function SignUp() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(false)
+  const [backgroundGifUrl, setBackgroundGifUrl] = useState(null)
+
+  // Load background GIF from Supabase
+  useEffect(() => {
+    const loadBackgroundGif = async () => {
+      try {
+        const { data: urlData } = await supabase
+          .storage
+          .from('app-assets')
+          .createSignedUrl('auth-background.gif', 3600) // 1 hour expiry
+
+        if (urlData?.signedUrl) {
+          setBackgroundGifUrl(urlData.signedUrl)
+        }
+      } catch (error) {
+        console.log('Background GIF not available, using fallback color')
+      }
+    }
+
+    loadBackgroundGif()
+  }, [])
 
   const handleChange = (e) => {
     setFormData({
@@ -70,8 +93,27 @@ function SignUp() {
 
   if (success) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-dark p-4">
-        <div className="max-w-md w-full bg-dark-elevated rounded-xl p-8 text-center">
+      <div 
+        className="min-h-screen flex items-center justify-center p-4 relative"
+        style={{
+          backgroundColor: '#0a0a0a',
+          ...(backgroundGifUrl && {
+            backgroundImage: `url(${backgroundGifUrl})`,
+            backgroundSize: '200px 200px',
+            backgroundPosition: 'center',
+            backgroundRepeat: 'no-repeat',
+          })
+        }}
+      >
+        {/* Auth background music */}
+        <AuthAudioManager />
+
+        {/* Overlay to make content readable over GIF */}
+        {backgroundGifUrl && (
+          <div className="absolute inset-0 bg-dark bg-opacity-80" />
+        )}
+
+        <div className="max-w-md w-full bg-dark-elevated rounded-xl p-8 text-center relative z-10">
           <div className="mb-6">
             <div className="w-16 h-16 bg-primary rounded-full flex items-center justify-center mx-auto mb-4">
               <svg className="w-8 h-8 text-dark" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -99,13 +141,32 @@ function SignUp() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-dark p-4">
-      <div className="max-w-md w-full">
+    <div 
+      className="min-h-screen flex items-center justify-center p-4 relative"
+      style={{
+        backgroundColor: '#0a0a0a',
+        ...(backgroundGifUrl && {
+          backgroundImage: `url(${backgroundGifUrl})`,
+          backgroundSize: '200px 200px',
+          backgroundPosition: 'center',
+          backgroundRepeat: 'no-repeat',
+        })
+      }}
+    >
+      {/* Auth background music */}
+      <AuthAudioManager />
+
+      {/* Overlay to make content readable over GIF */}
+      {backgroundGifUrl && (
+        <div className="absolute inset-0 bg-dark bg-opacity-80" />
+      )}
+
+      <div className="max-w-md w-full relative z-10">
         {/* Header */}
         <div className="text-center mb-8">
           <h1 className="text-5xl font-bold text-primary mb-1">MMM</h1>
           <p className="text-sm text-gray-400 italic mb-4">Maharaj Ji's Magical Music</p>
-          <p className="text-gray-400">Create your account</p>
+          <p className="text-white font-semibold">Create your account</p>
         </div>
 
         {/* Form */}

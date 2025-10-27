@@ -1,6 +1,6 @@
 // filepath: src/App.jsx
 
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from './hooks/useAuth'
 import Home from './pages/Home'
 import About from './pages/About'
@@ -16,9 +16,13 @@ import Toast from './components/ui/Toast'
 import usePlayerStore from './store/playerStore'
 import { useEffect } from 'react'
 
-function App() {
+/**
+ * AppContent - Inner component that has access to useLocation
+ */
+function AppContent() {
+  const location = useLocation()
   const { loading: authLoading, isAuthenticated } = useAuth()
-  const { loadPlayerState, toastMessage } = usePlayerStore()
+  const { loadPlayerState, toastMessage, audioElement } = usePlayerStore()
 
   // Load saved player state on mount (only for authenticated users)
   useEffect(() => {
@@ -26,6 +30,16 @@ function App() {
       loadPlayerState()
     }
   }, [isAuthenticated, loadPlayerState])
+
+  // Pause player when navigating to auth pages (don't clear state)
+  useEffect(() => {
+    const isAuthRoute = location.pathname.startsWith('/auth/')
+    
+    if (isAuthRoute && audioElement && !audioElement.paused) {
+      console.log('Navigated to auth route, pausing player')
+      audioElement.pause()
+    }
+  }, [location.pathname, audioElement])
 
   // Show loading spinner while checking auth
   if (authLoading) {
@@ -40,7 +54,7 @@ function App() {
   }
 
   return (
-    <Router>
+    <>
       {/* Audio Manager: Hidden component that manages the HTML5 audio element */}
       <AudioManager />
 
@@ -100,6 +114,14 @@ function App() {
           element={<Navigate to={isAuthenticated ? "/" : "/auth/signin"} />} 
         />
       </Routes>
+    </>
+  )
+}
+
+function App() {
+  return (
+    <Router>
+      <AppContent />
     </Router>
   )
 }

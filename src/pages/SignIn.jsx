@@ -1,11 +1,13 @@
-// src/pages/SignIn.jsx
+// filepath: src/pages/SignIn.jsx
 // Sign in page for existing users
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import Input from '../components/ui/Input'
 import Button from '../components/ui/Button'
+import AuthAudioManager from '../components/auth/AuthAudioManager'
+import { supabase } from '../lib/supabaseClient'
 
 function SignIn() {
   const navigate = useNavigate()
@@ -20,6 +22,27 @@ function SignIn() {
   // UI state
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [backgroundGifUrl, setBackgroundGifUrl] = useState(null)
+
+  // Load background GIF from Supabase
+  useEffect(() => {
+    const loadBackgroundGif = async () => {
+      try {
+        const { data: urlData } = await supabase
+          .storage
+          .from('app-assets')
+          .createSignedUrl('auth-background.gif', 3600) // 1 hour expiry
+
+        if (urlData?.signedUrl) {
+          setBackgroundGifUrl(urlData.signedUrl)
+        }
+      } catch (error) {
+        console.log('Background GIF not available, using fallback color')
+      }
+    }
+
+    loadBackgroundGif()
+  }, [])
 
   /**
    * Handle input changes
@@ -62,13 +85,32 @@ function SignIn() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-dark p-4">
-      <div className="max-w-md w-full">
+    <div 
+      className="min-h-screen flex items-center justify-center p-4 relative"
+      style={{
+        backgroundColor: '#0a0a0a',
+        ...(backgroundGifUrl && {
+          backgroundImage: `url(${backgroundGifUrl})`,
+          backgroundSize: '200px 200px',
+          backgroundPosition: 'center',
+          backgroundRepeat: 'no-repeat',
+        })
+      }}
+    >
+      {/* Auth background music */}
+      <AuthAudioManager />
+
+      {/* Overlay to make content readable over GIF */}
+      {backgroundGifUrl && (
+        <div className="absolute inset-0 bg-dark bg-opacity-80" />
+      )}
+
+      <div className="max-w-md w-full relative z-10">
         {/* Header */}
         <div className="text-center mb-8">
           <h1 className="text-5xl font-bold text-primary mb-1">MMM</h1>
           <p className="text-sm text-gray-400 italic mb-4">Maharaj Ji's Magical Music</p>
-          <p className="text-gray-400">Welcome back!</p>
+          <p className="text-white font-semibold">Welcome back!</p>
         </div>
 
         {/* Form */}
